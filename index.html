@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Palabra del Día</title>
+  <style>
+    body {
+      background-color: #0f172a;
+      color: white;
+      font-family: 'Poppins', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      height: 100vh;
+      margin: 0;
+      padding-top: 30px;
+    }
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 5px;
+    }
+    p {
+      color: #94a3b8;
+      margin-top: 0;
+      margin-bottom: 20px;
+    }
+    #board {
+      display: grid;
+      grid-template-rows: repeat(6, 1fr);
+      gap: 5px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .cell {
+      width: 60px;
+      height: 60px;
+      border: 2px solid #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      text-transform: uppercase;
+      border-radius: 5px;
+      font-weight: bold;
+      transition: all 0.2s ease;
+    }
+    .correct {
+      background-color: #22c55e;
+      border-color: #22c55e;
+      color: white;
+    }
+    .present {
+      background-color: #eab308;
+      border-color: #eab308;
+      color: white;
+    }
+    .absent {
+      background-color: #475569;
+      border-color: #475569;
+      color: white;
+    }
+    #keyboard {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 5px;
+      width: 320px;
+    }
+    #keyboard button {
+      background-color: #1e293b;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      height: 40px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    #keyboard button:hover {
+      background-color: #334155;
+    }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+    .modal-bg.show {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .modal {
+      background-color: #1e293b;
+      padding: 30px;
+      border-radius: 15px;
+      text-align: center;
+      transform: scale(0.9);
+      transition: transform 0.3s ease;
+    }
+    .modal-bg.show .modal {
+      transform: scale(1);
+    }
+    .modal h2 {
+      margin-bottom: 15px;
+    }
+    .modal button {
+      background-color: #2563eb;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      font-size: 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .modal button:hover {
+      background-color: #1d4ed8;
+    }
+  </style>
+</head>
+<body>
+  <h1>Palabra del Día</h1>
+  <p>Intenta adivinar la palabra secreta de hoy 🧠</p>
+
+  <div id="board"></div>
+  <div id="keyboard"></div>
+
+  <div class="modal-bg" id="modal-bg">
+    <div class="modal">
+      <h2 id="modal-text"></h2>
+      <button id="continue-btn">Continuar</button>
+    </div>
+  </div>
+
+  <script>
+    const palabras = [
+      "nieve", "verde", "tigre", "pluma", "cable", "piano", "raton", "fresa",
+      "perro", "gato", "flaco", "hojas", "banco", "nubes", "salto", "brisa",
+      "poder", "fuego", "carta", "metal"
+    ];
+
+    let palabraSecreta = "";
+    let currentRow = 0;
+    let currentCol = 0;
+    const maxRows = 6;
+    const maxCols = 5;
+    let puedeEscribir = true;
+    let enJuego = true;
+
+    const board = document.getElementById("board");
+    const keyboard = document.getElementById("keyboard");
+    const modalBg = document.getElementById("modal-bg");
+    const modalText = document.getElementById("modal-text");
+    const continueBtn = document.getElementById("continue-btn");
+
+    // Crear teclado
+    const keys = "qwertyuiopasdfghjklñzxcvbnm";
+    for (let k of keys) {
+      const btn = document.createElement("button");
+      btn.textContent = k;
+      btn.id = "key-" + k;
+      btn.addEventListener("click", () => handleKey(k));
+      keyboard.appendChild(btn);
+    }
+
+    const enterBtn = document.createElement("button");
+    enterBtn.textContent = "Enter";
+    enterBtn.style.gridColumn = "span 2";
+    enterBtn.addEventListener("click", () => checkWord());
+    keyboard.appendChild(enterBtn);
+
+    const delBtn = document.createElement("button");
+    delBtn.textContent = "⌫";
+    delBtn.addEventListener("click", () => deleteLetter());
+    keyboard.appendChild(delBtn);
+
+    document.addEventListener("keydown", (e) => {
+      if (!puedeEscribir || modalBg.classList.contains("show")) return;
+      const key = e.key.toLowerCase();
+      if (/^[a-zñ]$/.test(key)) handleKey(key);
+      else if (key === "enter") checkWord();
+      else if (key === "backspace") deleteLetter();
+    });
+
+    // === PALABRA DEL DÍA (24h, hora canaria) ===
+    function obtenerFechaCanaria() {
+    const now = new Date();
+    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+    // Canarias = UTC+0 (mientras península es +1)
+    return new Date(utc); 
+    }
+
+    function obtenerPalabraDelDia() {
+    const baseDate = new Date("2025-01-01T00:00:00Z"); 
+    const today = obtenerFechaCanaria();
+    const diffDays = Math.floor((today - baseDate) / (1000 * 60 * 60 * 24));
+    return palabras[diffDays % palabras.length];
+    }
+
+    function tiempoHastaSiguientePalabra() {
+    const now = obtenerFechaCanaria();
+    const mañana = new Date(now);
+    mañana.setUTCDate(now.getUTCDate() + 1);
+    mañana.setUTCHours(0, 0, 0, 0);
+    return mañana - now;
+    }
+
+    // Mostrar cuenta regresiva
+    const countdown = document.createElement("p");
+    countdown.id = "countdown";
+    countdown.style.marginTop = "10px";
+    document.body.insertBefore(countdown, board);
+
+    function actualizarCuentaRegresiva() {
+    const t = tiempoHastaSiguientePalabra();
+    const h = Math.floor(t / (1000 * 60 * 60));
+    const m = Math.floor((t % (1000 * 60 * 60)) / (1000 * 60));
+    const s = Math.floor((t % (1000 * 60)) / 1000);
+    countdown.textContent = `Próxima palabra en ${h}h ${m}m ${s}s (hora canaria)`;
+    }
+    setInterval(actualizarCuentaRegresiva, 1000);
+
+    // === Sobrescribimos nuevaPalabra() ===
+    function nuevaPalabra() {
+    enJuego = false;
+    puedeEscribir = false;
+    board.innerHTML = "";
+
+    palabraSecreta = obtenerPalabraDelDia(); // fija la palabra diaria
+    currentRow = 0;
+    currentCol = 0;
+
+    keyboard.querySelectorAll("button").forEach(btn => {
+        btn.style.backgroundColor = "#1e293b";
+        btn.style.borderColor = "transparent";
+    });
+
+    createBoard();
+
+    setTimeout(() => {
+        enJuego = true;
+        puedeEscribir = true;
+    }, 300);
+    }
+
+    nuevaPalabra();
+
+    function createBoard() {
+      for (let r = 0; r < maxRows; r++) {
+        const row = document.createElement("div");
+        row.classList.add("row");
+        for (let c = 0; c < maxCols; c++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          row.appendChild(cell);
+        }
+        board.appendChild(row);
+      }
+    }
+
+    function handleKey(letter) {
+      if (!enJuego) return;
+      if (currentCol < maxCols && currentRow < maxRows) {
+        const row = board.children[currentRow];
+        const cell = row.children[currentCol];
+        cell.textContent = letter;
+        currentCol++;
+      }
+    }
+
+    function deleteLetter() {
+      if (!enJuego) return;
+      if (currentCol > 0) {
+        currentCol--;
+        const row = board.children[currentRow];
+        const cell = row.children[currentCol];
+        cell.textContent = "";
+      }
+    }
+
+    function checkWord() {
+      if (!enJuego) return;
+      if (currentCol < maxCols) return;
+      const row = board.children[currentRow];
+      let guess = "";
+      for (let c = 0; c < maxCols; c++) guess += row.children[c].textContent;
+      guess = guess.toLowerCase();
+
+      const result = evaluateGuess(guess);
+      for (let c = 0; c < maxCols; c++) {
+        const res = result[c];
+        const cell = row.children[c];
+        cell.classList.add(res);
+        const keyBtn = document.getElementById("key-" + cell.textContent);
+        if (keyBtn) {
+          if (res === "correct") keyBtn.style.backgroundColor = "#22c55e";
+          else if (res === "present" && keyBtn.style.backgroundColor !== "#22c55e")
+            keyBtn.style.backgroundColor = "#eab308";
+          else if (res === "absent" && !["#22c55e","#eab308"].includes(keyBtn.style.backgroundColor))
+            keyBtn.style.backgroundColor = "#475569";
+        }
+      }
+
+      if (guess === palabraSecreta) {
+        enJuego = false;
+        showModal(`🎉 ¡Felicidades! Adivinaste la palabra ${palabraSecreta.toUpperCase()} 🎉`);
+        lanzarConfeti();
+        return;
+      }
+
+      currentRow++;
+      currentCol = 0;
+      if (currentRow === maxRows) {
+        enJuego = false;
+        showModal(`💡 La palabra era: ${palabraSecreta.toUpperCase()}`);
+      }
+    }
+
+    function evaluateGuess(guess) {
+      const result = Array(maxCols).fill("absent");
+      const secretArray = palabraSecreta.split("");
+      const guessArray = guess.split("");
+
+      for (let i = 0; i < maxCols; i++) {
+        if (guessArray[i] === secretArray[i]) {
+          result[i] = "correct";
+          secretArray[i] = null;
+          guessArray[i] = null;
+        }
+      }
+      for (let i = 0; i < maxCols; i++) {
+        if (guessArray[i] && secretArray.includes(guessArray[i])) {
+          result[i] = "present";
+          secretArray[secretArray.indexOf(guessArray[i])] = null;
+        }
+      }
+      return result;
+    }
+
+    function showModal(text) {
+      modalText.textContent = text;
+      modalBg.classList.add("show");
+    }
+
+    continueBtn.addEventListener("click", () => {
+      modalBg.classList.remove("show");
+      nuevaPalabra();
+    });
+
+    function lanzarConfeti() {
+      const canvas = document.createElement("canvas");
+      canvas.style.position = "fixed";
+      canvas.style.inset = "0";
+      canvas.style.pointerEvents = "none";
+      document.body.appendChild(canvas);
+      const ctx = canvas.getContext("2d");
+      const confetti = [];
+      const colors = ["#facc15", "#22c55e", "#3b82f6", "#ec4899", "#f97316"];
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      for (let i = 0; i < 120; i++) {
+        confetti.push({
+          x: cx + (Math.random() - 0.5) * 100,
+          y: cy + (Math.random() - 0.5) * 50,
+          r: Math.random() * 6 + 2,
+          c: colors[Math.floor(Math.random() * colors.length)],
+          s: Math.random() * 2 + 1,
+          dx: (Math.random() - 0.5) * 4,
+          dy: (Math.random() - 0.5) * 4
+        });
+      }
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        confetti.forEach(p => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = p.c;
+          ctx.fill();
+        });
+      }
+      function update() {
+        confetti.forEach(p => {
+          p.y += p.s * 2;
+          p.x += p.dx;
+          if (p.y > canvas.height || p.x < 0 || p.x > canvas.width) {
+            p.y = cy;
+            p.x = cx;
+          }
+        });
+      }
+      function loop() { draw(); update(); requestAnimationFrame(loop); }
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      loop();
+      setTimeout(() => document.body.removeChild(canvas), 4000);
+    }
+
+    nuevaPalabra();
+  </script>
+</body>
+</html>
